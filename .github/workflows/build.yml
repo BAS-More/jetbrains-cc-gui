@@ -37,6 +37,10 @@ jobs:
         working-directory: ai-bridge
         run: npm ci
 
+      - name: Test executable path handling
+        working-directory: ai-bridge
+        run: node --test utils/sdk-loader.test.js
+
       - name: Build Plugin
         run: ./gradlew buildPlugin
 

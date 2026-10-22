@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readFileSync } from 'fs';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 import { getRealHomeDir, getCodemossDir } from './path-utils.js';
@@ -327,7 +327,7 @@ export async function loadBedrockSdk() {
 export function isOpenClaudeAvailable() {
     const occBin = process.env.OCC_PATH || 'occ';
     try {
-        execSync(`${occBin} --version`, { timeout: 3000, stdio: 'ignore' });
+        execFileSync(occBin, ['--version'], { timeout: 3000, stdio: 'ignore' });
         return true;
     } catch {
         return false;

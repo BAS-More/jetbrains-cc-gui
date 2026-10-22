@@ -7,6 +7,15 @@
 
 const DEFAULT_PORT = 20128;
 
+function accountSummary(connection) {
+  return {
+    id: connection.id,
+    name: connection.name,
+    provider: connection.provider,
+    status: connection.status
+  };
+}
+
 function getRouterUrl() {
   const port = process.env.NINE_ROUTER_PORT || DEFAULT_PORT;
   return `http://localhost:${port}`;
@@ -65,12 +74,7 @@ async function getAccounts() {
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    const accounts = (data.connections || []).map((c) => ({
-      id: c.id,
-      name: c.name,
-      provider: c.provider,
-      status: c.status
-    }));
+    const accounts = (data.connections || []).map(accountSummary);
     console.log(JSON.stringify({ success: true, data: accounts }));
   } catch (err) {
     console.log(JSON.stringify({ success: false, data: [], error: err.message }));
@@ -98,7 +102,7 @@ async function getFullStatus() {
         .catch(() => ({ reachable: false })),
       fetch(`${getRouterUrl()}/api/connections`, { signal: AbortSignal.timeout(5000) })
         .then((r) => r.ok ? r.json() : { connections: [] })
-        .then((d) => d.connections || [])
+        .then((d) => (d.connections || []).map(accountSummary))
         .catch(() => []),
       fetch(`${getRouterUrl()}/api/usage`, { signal: AbortSignal.timeout(5000) })
         .then((r) => r.ok ? r.json() : {})

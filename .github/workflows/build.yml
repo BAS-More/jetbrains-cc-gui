@@ -37,9 +37,9 @@ jobs:
         working-directory: ai-bridge
         run: npm ci
 
-      - name: Test executable path handling
+      - name: Test bridge executable paths and channel protocol
         working-directory: ai-bridge
-        run: node --test utils/sdk-loader.test.js
+        run: node --test utils/sdk-loader.test.js channels/channel-protocol.test.js
 
       - name: Build Plugin
         run: ./gradlew buildPlugin

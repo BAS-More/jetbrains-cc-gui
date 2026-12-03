@@ -102,7 +102,9 @@ async function runCrew(params) {
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let hasTerminalResult = false;
 
+    readEvents:
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -120,20 +122,28 @@ async function runCrew(params) {
         const payload = line.slice(6).trim();
         if (payload === '[DONE]') continue;
 
+        let event;
         try {
-          const event = JSON.parse(payload);
-          processCrewEvent(event, capturedSessionId);
+          event = JSON.parse(payload);
         } catch {
           // Skip malformed SSE events
+          continue;
+        }
+        if (processCrewEvent(event, capturedSessionId)) {
+          hasTerminalResult = true;
+          await reader.cancel();
+          break readEvents;
         }
       }
     }
 
-    console.log(`[MESSAGE]${JSON.stringify({
-      type: 'result',
-      status: 'success',
-      text: 'Crew run completed'
-    })}`);
+    if (!hasTerminalResult) {
+      console.log(`[MESSAGE]${JSON.stringify({
+        type: 'result',
+        status: 'success',
+        text: 'Crew run completed'
+      })}`);
+    }
   } catch (err) {
     if (err.name === 'AbortError') {
       console.log(`[MESSAGE]${JSON.stringify({
@@ -176,18 +186,17 @@ function processCrewEvent(event, sessionId) {
 
     case 'crew_completed':
       console.log(`[CONTENT_DELTA]🏁 Crew run finished.\n`);
-      if (event.result) {
-        console.log(`[MESSAGE]${JSON.stringify({
-          type: 'result',
-          status: 'success',
-          text: typeof event.result === 'string' ? event.result : JSON.stringify(event.result)
-        })}`);
-      }
-      break;
+      console.log(`[MESSAGE]${JSON.stringify({
+        type: 'result',
+        status: 'success',
+        text: event.result == null ? 'Crew run completed'
+          : typeof event.result === 'string' ? event.result : JSON.stringify(event.result)
+      })}`);
+      return true;
 
     case 'error':
       console.log(`[SEND_ERROR]${JSON.stringify({ error: event.message || event.error || 'Unknown crew error' })}`);
-      break;
+      return true;
 
     case 'thinking':
       console.log(`[THINKING]${event.text || event.content || ''}`);

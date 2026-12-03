@@ -44,20 +44,29 @@ export async function handleOpenClaudeCommand(command, args, stdinData) {
     case 'healthCheck': {
       const occBin = process.env.OCC_PATH || 'occ';
       try {
-        const child = spawn(occBin, ['--version'], { timeout: 5000 });
-        let output = '';
-        child.stdout.on('data', (d) => { output += d.toString(); });
-        child.on('close', (code) => {
-          console.log(JSON.stringify({
-            success: code === 0,
-            data: { version: output.trim(), installed: true }
-          }));
-        });
-        child.on('error', () => {
-          console.log(JSON.stringify({
-            success: false,
-            data: { installed: false, error: 'occ binary not found' }
-          }));
+        await new Promise((resolve) => {
+          const child = spawn(occBin, ['--version'], { timeout: 5000 });
+          let output = '';
+          let finished = false;
+          const finish = (result) => {
+            if (finished) return;
+            finished = true;
+            console.log(JSON.stringify(result));
+            resolve();
+          };
+          child.stdout.on('data', (d) => { output += d.toString(); });
+          child.on('close', (code) => {
+            finish({
+              success: code === 0,
+              data: { version: output.trim(), installed: true }
+            });
+          });
+          child.on('error', () => {
+            finish({
+              success: false,
+              data: { installed: false, error: 'occ binary not found' }
+            });
+          });
         });
       } catch {
         console.log(JSON.stringify({ success: false, data: { installed: false } }));
@@ -126,6 +135,14 @@ async function sendMessage(params) {
   return new Promise((resolve) => {
     let stdoutBuffer = '';
     let capturedSessionId = sessionId || null;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      activeProcesses.delete(processKey);
+      console.log(`[MESSAGE_END]`);
+      resolve();
+    };
 
     console.log(`[openclaude] Spawning: ${occBin} ${occArgs.join(' ')}`);
     console.log(`[openclaude] CWD: ${workingDir}`);
@@ -160,31 +177,28 @@ async function sendMessage(params) {
     });
 
     child.on('close', (code) => {
+      if (finished) return;
       // Flush remaining buffer
       if (stdoutBuffer.trim()) {
         processOccOutputLine(stdoutBuffer.trim(), capturedSessionId, () => {});
         stdoutBuffer = '';
       }
 
-      activeProcesses.delete(processKey);
-      console.log(`[MESSAGE_END]`);
-
       if (code !== 0) {
         console.log(`[openclaude] Process exited with code ${code}`);
       }
 
-      resolve();
+      finish();
     });
 
     child.on('error', (err) => {
-      activeProcesses.delete(processKey);
+      if (finished) return;
       const errorMsg = err.code === 'ENOENT'
         ? 'OpenClaude CLI (occ) is not installed. Install with: npm install -g @ruvnet/open-claude-code'
         : err.message;
 
       console.log(`[SEND_ERROR]${JSON.stringify({ error: errorMsg })}`);
-      console.log(`[MESSAGE_END]`);
-      resolve();
+      finish();
     });
 
     // Close stdin — OCC doesn't need interactive input
